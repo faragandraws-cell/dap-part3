@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, table, picker, select_col %}
+{% block title %}Data Preprocessing{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Data Preprocessing</h1><p>Prepare the cleaned data for modelling. Every step is optional; options are pre-selected from the detected column types and can be changed freely.</p></div>
+<form method="post" action="{{ url_for('preprocessing.run') }}">{{ csrf() }}
+
+<section class="panel"><header><h2>1 · Columns</h2></header>
+  <div class="row"><label class="inline"><input type="checkbox" name="drop_identifiers" {% if defaults.identifiers %}checked{% endif %}> Drop identifier columns{% if defaults.identifiers %} ({{ defaults.identifiers|join(', ') }}){% endif %}</label>
+  <label class="inline"><input type="checkbox" name="datetime_features" checked> Expand date columns into year / month / day / weekday</label></div>
+  <label style="margin-top:10px">Also drop these columns</label>{{ picker('drop_columns', profiles) }}
+</section>
+
+<section class="panel"><header><h2>2 · Missing values</h2></header>
+  <div class="row">
+    <div class="field"><label>Numeric columns</label><select name="missing_numeric">{% for s in numeric_strategies %}<option value="{{ s }}" {% if s == 'median' %}selected{% endif %}>{{ s|replace('_',' ') }}</option>{% endfor %}</select></div>
+    <div class="field" data-when="missing_numeric=constant"><label>Numeric constant</label><input type="number" name="numeric_constant" value="0" step="any"></div>
+    <div class="field"><label>Categorical columns</label><select name="missing_categorical">{% for s in categorical_strategies %}<option value="{{ s }}" {% if s == 'constant' %}selected{% endif %}>{{ s|replace('_',' ') }}</option>{% endfor %}</select></div>
+    <div class="field" data-when="missing_categorical=constant"><label>Fill text</label><input type="text" name="categorical_constant" value="Unknown"></div>
+  </div>
+  <p class="hint">Statistics (mean, median, most frequent) are learned from the training rows only when a split is enabled, which avoids data leakage.</p>
+</section>
+
+<section class="panel"><header><h2>3 · Encoding categorical columns</h2></header>
+  <div class="grid two">
+    <div><label>One-Hot encoding</label>{{ picker('onehot', profiles, defaults.onehot) }}</div>
+    <div><label>Label encoding (0, 1, 2 …)</label>{{ picker('label', profiles, defaults.label) }}</div>
+    <div><label>Multi-hot encoding for multi-value cells (a;b;c)</label>{{ picker('multilabel', profiles, defaults.multilabel) }}</div>
+    <div><label>Ordinal encoding – custom order</label><textarea name="ordinal" placeholder="Size: small > medium > large&#10;Level: low > mid > high"></textarea><p class="hint">One rule per line: <code>Column: first &gt; second &gt; third</code> (values become 1, 2, 3 …).</p></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label class="inline"><input type="checkbox" name="drop_first" checked> Drop the first category (avoids redundancy)</label>
+    <div class="field"><label>Max categories per one-hot column</label><input type="number" name="max_categories" value="30" min="2" max="200"></div>
+    <div class="field"><label>Top values kept for multi-hot</label><input type="number" name="multilabel_top" value="20" min="2" max="100"></div>
+  </div>
+</section>
+
+<section class="panel"><header><h2>4 · Scaling</h2></header>
+  <div class="row"><div class="field"><label>Scaler</label><select name="scaler"><option value="none">None</option><option value="standard" selected>StandardScaler (mean 0, std 1)</option><option value="minmax">MinMaxScaler (0 to 1)</option><option value="robust">RobustScaler (median / IQR)</option></select></div></div>
+  <label style="margin-top:10px">Columns to scale</label>{{ picker('scale_columns', profiles, defaults.scale) }}
+</section>
+
+<section class="panel"><header><h2>5 · Train / test split</h2></header>
+  <label class="inline"><input type="checkbox" name="split_enabled" id="split-enabled"> Split the data</label>
+  <div class="row" style="margin-top:10px" data-when-check="split_enabled">
+    <div class="field"><label>Test size</label><input type="number" name="test_size" value="0.2" step="0.05" min="0.05" max="0.5"></div>
+    <div class="field"><label>Random state</label><input type="number" name="random_state" value="42"></div>
+    <div class="field"><label>Target column (optional)</label>{{ select_col('target', groups.all, blank='— none —') }}</div>
+    <label class="inline"><input type="checkbox" name="stratify"> Stratify by target</label>
+  </div>
+</section>
+<button type="submit">Run preprocessing</button>
+</form>
+
+{% if result %}
+<section class="panel" id="result" style="margin-top:22px">
+  <header><h2>Result</h2><span class="muted mono">{{ '{:,}'.format(result.rows_before) }} × {{ result.cols_before }} → {{ '{:,}'.format(result.rows_after) }} × {{ result.cols_after }}</span></header>
+  <ul class="log">{% for s in result.steps %}<li><b>{{ s.step }}</b> – {{ s.detail }}</li>{% endfor %}</ul>
+  {% for w in result.warnings %}<div class="callout warn">{{ w }}</div>{% endfor %}
+  {% if result.split %}<div class="callout">Split: <b>{{ '{:,}'.format(result.split.train) }}</b> train rows · <b>{{ '{:,}'.format(result.split.test) }}</b> test rows{% if result.split.target %} · target <b>{{ result.split.target }}</b>{% endif %}.</div>{% endif %}
+  {% if result.scaler_params %}<h3>Scaler parameters (learned on training rows)</h3>
+    <div class="table-wrap"><table><thead><tr>{% for k in result.scaler_params[0].keys() %}<th>{{ k }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in result.scaler_params %}<tr>{% for v in r.values() %}<td class="{{ 'n' if v is number else '' }}">{{ ('%.4g' % v) if v is number else v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if result.mappings %}<h3>Encoding maps</h3>
+    {% for name, m in result.mappings.items() %}<details><summary>{{ name }}</summary><p class="mono">{% for k, v in m.items() %}{{ k }}{% if v != '' %} → {{ v }}{% endif %}<br>{% endfor %}</p></details>{% endfor %}{% endif %}
+  {% if result.new_columns %}<details><summary>{{ result.new_columns|length }} new indicator column(s)</summary><p class="mono">{{ result.new_columns|join(', ') }}</p></details>{% endif %}
+  <h3>Preview of the processed data</h3>{{ table(preview) }}
+  <div class="row" style="margin-top:12px"><a class="btn" href="{{ url_for('export.index') }}">Go to Export</a></div>
+</section>
+{% endif %}
+{% endblock %}

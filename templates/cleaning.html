@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, table, picker, select_col, badge %}
+{% block title %}Data Cleaning{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Data Cleaning</h1><p>Choose the operations you need. Each step changes the working dataset and is logged; you can undo or start over.</p></div>
+
+<section class="panel" id="recommended">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <div><h2 style="margin-bottom:2px">Quality score {{ quality.score }}/100 · {{ quality.counts.high }} high, {{ quality.counts.medium }} medium, {{ quality.counts.low }} low issues</h2>
+      <span class="muted">{{ '{:,}'.format(overview.rows) }} rows × {{ overview.columns }} columns · {{ overview.missing_pct }}% missing · {{ overview.duplicate_rows }} duplicate rows</span></div>
+    <div class="row">
+      <form method="post" action="{{ url_for('cleaning.apply', op='recommended_cleaning') }}">{{ csrf() }}<button type="submit">Apply recommended cleaning</button></form>
+      <form method="post" action="{{ url_for('cleaning.undo') }}">{{ csrf() }}<button class="secondary" type="submit" {% if not can_undo %}disabled{% endif %}>Undo last step</button></form>
+      <form method="post" action="{{ url_for('cleaning.reset') }}" onsubmit="return confirm('Discard all cleaning steps?')">{{ csrf() }}<button class="danger" type="submit" {% if not operations %}disabled{% endif %}>Reset to original</button></form>
+    </div>
+  </div>
+  <p class="hint" style="margin-top:8px">Recommended cleaning = standardise text (trim, unify capitalisation) → turn placeholders like “unknown” into missing → fix numeric/date types → remove duplicate rows. It never fills or deletes data you might need.</p>
+</section>
+
+<section class="panel" id="text">
+  <header><h2>Text and placeholders</h2></header>
+  <div class="grid two">
+    <form method="post" action="{{ url_for('cleaning.apply', op='standardize_text') }}" class="stack">{{ csrf() }}
+      <h3>Standardise text</h3>
+      <div class="field"><label>Capitalisation</label><select name="case">
+        <option value="unify">Unify spellings (EMPLOYED / employed → most common)</option><option value="lower">lower case</option><option value="upper">UPPER CASE</option><option value="title">Title Case</option><option value="none">Only trim spaces</option></select></div>
+      <label>Columns <span class="muted">(none selected = all text columns)</span></label>{{ picker('columns', profiles) }}
+      <button type="submit">Standardise</button>
+    </form>
+    <form method="post" action="{{ url_for('cleaning.apply', op='replace_placeholders') }}" class="stack">{{ csrf() }}
+      <h3>Replace placeholders with missing values</h3>
+      <p class="muted">Built-in: unknown, n/a, null, none, missing, not specified, ?, -, xx …</p>
+      <div class="field" style="width:100%"><label>Extra placeholder words (comma separated)</label><input type="text" name="extra_tokens" style="width:100%" placeholder="e.g. 999, refused"></div>
+      <label>Columns <span class="muted">(none = all text columns)</span></label>{{ picker('columns', profiles) }}
+      <button type="submit">Replace</button>
+    </form>
+  </div>
+  <form method="post" action="{{ url_for('cleaning.apply', op='replace_values') }}" class="row" style="margin-top:16px">{{ csrf() }}
+    <div class="field"><label>Replace values in column</label>{{ select_col('column', groups.all) }}</div>
+    <div class="field" style="min-width:240px"><label>Values to replace (separate with |)</label><input type="text" name="old_values" placeholder="e.g. 999|-1" required></div>
+    <div class="field"><label>New value (blank = missing)</label><input type="text" name="new_value"></div>
+    <button type="submit" class="secondary">Replace values</button>
+  </form>
+</section>
+
+<section class="panel" id="types">
+  <header><h2>Data types</h2>
+    <form method="post" action="{{ url_for('cleaning.apply', op='auto_convert_types') }}">{{ csrf() }}<button class="secondary" type="submit">Auto-detect and convert</button></form></header>
+  <form method="post" action="{{ url_for('cleaning.apply', op='convert_types') }}">{{ csrf() }}
+    <div class="table-wrap" style="max-height:340px;overflow-y:auto"><table>
+      <thead><tr><th>Column</th><th>Stored as</th><th>Detected</th><th>Convert to</th></tr></thead>
+      <tbody>{% for p in profiles %}<tr><td><b>{{ p.name }}</b></td><td class="mono">{{ p.dtype }}</td><td>{{ badge(p.semantic, p.label) }}</td>
+        <td><select name="convert__{{ p.name }}"><option value="">keep</option>{% for t in type_targets %}<option value="{{ t }}" {% if p.semantic == 'numeric_text' and t == 'numeric' %}data-suggest{% endif %}>{{ t }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table></div>
+    <p class="hint">Values that do not fit the new type become missing; the result message tells you how many.</p>
+    <button type="submit">Convert selected columns</button>
+  </form>
+</section>
+
+<section class="panel" id="missing">
+  <header><h2>Missing values</h2><span class="muted">{{ missing_rows|length }} column(s) affected</span></header>
+  {% if missing_rows %}
+  <div class="table-wrap" style="max-height:260px;overflow-y:auto"><table>
+    <thead><tr><th>Column</th><th>Type</th><th class="n">Missing</th><th class="n">%</th></tr></thead>
+    <tbody>{% for p in missing_rows|sort(attribute='missing_pct', reverse=True) %}<tr><td>{{ p.name }}</td><td>{{ badge(p.semantic, p.label) }}</td><td class="n">{{ '{:,}'.format(p.missing) }}</td><td class="n">{{ p.missing_pct }}</td></tr>{% endfor %}</tbody></table></div>
+  <form method="post" action="{{ url_for('cleaning.apply', op='handle_missing') }}" class="stack" style="margin-top:14px">{{ csrf() }}
+    <div class="row">
+      <div class="field"><label>Strategy</label><select name="strategy" id="strategy">
+        <option value="auto">Auto – median for numbers, most frequent for text</option><option value="mean">Fill with mean (numeric)</option><option value="median">Fill with median (numeric)</option>
+        <option value="mode">Fill with most frequent value</option><option value="constant">Fill with a constant</option><option value="ffill">Forward fill</option><option value="bfill">Backward fill</option>
+        <option value="knn">KNN imputation (numeric)</option><option value="drop_rows">Drop rows with missing values</option><option value="drop_columns">Drop columns with too much missing</option></select></div>
+      <div class="field" data-when="strategy=constant"><label>Constant value</label><input type="text" name="fill_value"></div>
+      <div class="field" data-when="strategy=drop_columns"><label>Drop if missing above (%)</label><input type="number" name="threshold" value="50" min="1" max="100"></div>
+      <div class="field" data-when="strategy=knn"><label>Neighbours (k)</label><input type="number" name="n_neighbors" value="5" min="1" max="30"></div>
+    </div>
+    <label>Apply to columns <span class="muted">(none selected = every column with missing values)</span></label>{{ picker('columns', missing_rows) }}
+    <button type="submit">Apply</button>
+  </form>
+  {% else %}<div class="empty">No missing values.</div>{% endif %}
+</section>
+
+<section class="panel" id="duplicates">
+  <header><h2>Duplicate rows</h2><span class="muted">{{ '{:,}'.format(overview.duplicate_rows) }} exact duplicate(s) detected</span></header>
+  <form method="post" action="{{ url_for('cleaning.apply', op='remove_duplicates') }}" class="stack">{{ csrf() }}
+    <div class="row"><div class="field"><label>Keep</label><select name="keep"><option value="first">first occurrence</option><option value="last">last occurrence</option><option value="none">none (drop every copy)</option></select></div></div>
+    <label>Compare only these columns <span class="muted">(none selected = whole row)</span></label>{{ picker('subset', profiles) }}
+    <button type="submit">Remove duplicates</button>
+  </form>
+</section>
+
+<section class="panel" id="outliers">
+  <header><h2>Outliers (IQR method)</h2>
+    <form method="get" action="#outliers" class="row" style="align-items:center"><label class="inline">Multiplier k <input type="number" name="k" value="{{ k }}" step="0.1" min="0.1"></label><button class="quiet" type="submit">Detect</button></form></header>
+  {% if outliers %}{{ table(outliers) }}
+  <p class="hint">Fences = Q1 − k·IQR and Q3 + k·IQR. Values outside them are outliers.</p>
+  <form method="post" action="{{ url_for('cleaning.apply', op='handle_outliers') }}" class="stack" style="margin-top:12px">{{ csrf() }}
+    <div class="row"><div class="field"><label>Action</label><select name="action"><option value="cap">Cap at the fences (winsorise)</option><option value="remove">Remove the rows</option><option value="nan">Replace with missing</option></select></div>
+      <input type="hidden" name="k" value="{{ k }}"></div>
+    <label>Columns <span class="muted">(none selected = all numeric columns)</span></label>{{ picker('columns', profiles) }}
+    <button type="submit">Handle outliers</button>
+  </form>
+  {% else %}<div class="empty">No numeric columns to analyse. Convert numeric-looking text columns first.</div>{% endif %}
+</section>
+
+<section class="panel" id="invalid">
+  <header><h2>Fix impossible numbers</h2></header>
+  <form method="post" action="{{ url_for('cleaning.apply', op='fix_numeric_values') }}" class="row">{{ csrf() }}
+    <div class="field"><label>Column</label>{{ select_col('column', groups.numeric + groups.numeric_text) }}</div>
+    <div class="field"><label>When the value is</label><select name="condition" id="condition"><option value="negative">negative</option><option value="zero">zero</option><option value="below">below a minimum</option><option value="above">above a maximum</option><option value="outside">outside a range</option></select></div>
+    <div class="field" data-when="condition=below|outside"><label>Minimum</label><input type="number" name="low" step="any"></div>
+    <div class="field" data-when="condition=above|outside"><label>Maximum</label><input type="number" name="high" step="any"></div>
+    <div class="field"><label>Then</label><select name="action"><option value="nan">set to missing</option><option value="abs">make positive</option><option value="median">replace with median</option><option value="mean">replace with mean</option><option value="clip">clip to the limit</option><option value="drop_rows">drop the rows</option></select></div>
+    <button type="submit" class="secondary">Fix</button>
+  </form>
+</section>
+
+<section class="panel" id="drop">
+  <header><h2>Drop columns</h2></header>
+  <form method="post" action="{{ url_for('cleaning.apply', op='drop_columns') }}" class="stack">{{ csrf() }}{{ picker('columns', profiles) }}<button type="submit" class="danger">Drop selected columns</button></form>
+</section>
+
+<section class="panel"><header><h2>Current data (first 8 rows)</h2></header>{{ table(preview) }}</section>
+<section class="panel"><header><h2>Operation log</h2></header>
+  {% if operations %}<ul class="log">{% for op in operations %}<li><time>{{ op.time }}</time><b>{{ op.label }}</b> – {{ op.summary }} <span class="muted">({{ '{:,}'.format(op.rows_before) }}→{{ '{:,}'.format(op.rows_after) }} rows)</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">No operations yet.</p>{% endif %}</section>
+{% endblock %}

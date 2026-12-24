@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Export & Download{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Export &amp; Download</h1><p>Take your results with you: datasets, the analysis report, charts and a log of every step.</p></div>
+<div class="dl-grid">
+  <div class="dl-card"><h3>Data quality report</h3><p class="muted">Automatic scores, issues and suggested actions.</p>
+    <a class="btn" href="{{ url_for('export.quality_report') }}">Quality PDF</a></div>
+  <div class="dl-card"><h3>Cleaned dataset</h3><p class="muted">{{ '{:,}'.format(shapes.cleaned[0]) }} rows × {{ shapes.cleaned[1] }} columns, after {{ operations }} cleaning step(s).</p>
+    <a class="btn" href="{{ url_for('export.dataset', which='cleaned', fmt='csv') }}">CSV</a> <a class="btn secondary" href="{{ url_for('export.dataset', which='cleaned', fmt='xlsx') }}">Excel</a></div>
+  <div class="dl-card"><h3>Original dataset</h3><p class="muted">{{ '{:,}'.format(shapes.original[0]) }} rows × {{ shapes.original[1] }} columns, exactly as uploaded.</p>
+    <a class="btn secondary" href="{{ url_for('export.dataset', which='original', fmt='csv') }}">CSV</a> <a class="btn secondary" href="{{ url_for('export.dataset', which='original', fmt='xlsx') }}">Excel</a></div>
+  <div class="dl-card"><h3>Preprocessed dataset</h3>
+    {% if shapes.processed %}<p class="muted">{{ '{:,}'.format(shapes.processed[0]) }} rows × {{ shapes.processed[1] }} columns (encoded / scaled).</p>
+    <a class="btn" href="{{ url_for('export.dataset', which='processed', fmt='csv') }}">CSV</a> <a class="btn secondary" href="{{ url_for('export.dataset', which='processed', fmt='xlsx') }}">Excel</a>
+    {% else %}<p class="muted">Run <a href="{{ url_for('preprocessing.index') }}">Data Preprocessing</a> to create it.</p>{% endif %}</div>
+  {% if shapes.train %}
+  <div class="dl-card"><h3>Train / test sets</h3><p class="muted">{{ '{:,}'.format(shapes.train[0]) }} train rows · {{ '{:,}'.format(shapes.test[0]) }} test rows.</p>
+    <a class="btn secondary" href="{{ url_for('export.dataset', which='train', fmt='csv') }}">Train CSV</a> <a class="btn secondary" href="{{ url_for('export.dataset', which='test', fmt='csv') }}">Test CSV</a>
+    <a class="btn secondary" href="{{ url_for('export.dataset', which='train', fmt='xlsx') }}">Train XLSX</a> <a class="btn secondary" href="{{ url_for('export.dataset', which='test', fmt='xlsx') }}">Test XLSX</a></div>
+  {% endif %}
+  <div class="dl-card"><h3>Analysis report</h3><p class="muted">Overview, data-quality score, cleaning steps, statistics, correlations and charts.</p>
+    <a class="btn" href="{{ url_for('export.report', fmt='pdf') }}">PDF</a> <a class="btn secondary" href="{{ url_for('export.report', fmt='html') }}">HTML</a></div>
+  <div class="dl-card"><h3>Saved charts</h3>
+    {% if charts %}<p class="muted">{{ charts|length }} interactive chart(s).</p><a class="btn" href="{{ url_for('export.charts') }}">All as ZIP (HTML)</a>
+      <ul class="clean" style="margin-top:8px">{% for id, c in charts.items() %}<li><a href="{{ url_for('visualization.download', chart_id=id) }}">{{ c.title }}</a></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Save charts on the <a href="{{ url_for('visualization.index') }}">Visualization</a> page and they appear here. PNG/SVG downloads are on the chart itself.</p>{% endif %}</div>
+  <div class="dl-card"><h3>Operation log</h3><p class="muted">Every cleaning step with its parameters, as JSON.</p><a class="btn secondary" href="{{ url_for('export.log') }}">JSON</a></div>
+</div>
+{% endblock %}

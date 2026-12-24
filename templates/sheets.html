@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, table %}
+{% block title %}Choose a sheet{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Choose a sheet</h1><p><b>{{ pending.filename }}</b> has {{ pending.frames|length }} sheets. Pick the one that holds your data.</p></div>
+<form method="post">{{ csrf() }}
+  {% for name, t in previews.items() %}
+  <section class="panel">
+    <header>
+      <label class="inline"><input type="radio" name="sheet" value="{{ name }}" {% if name == suggested %}checked{% endif %}> <b>{{ name }}</b></label>
+      <span class="muted mono">{{ '{:,}'.format(info[name][0]) }} rows × {{ info[name][1] }} columns{% if name == suggested %} · largest{% endif %}</span>
+    </header>
+    {{ table(t) }}
+  </section>
+  {% endfor %}
+  <button type="submit">Use this sheet</button>
+</form>
+{% endblock %}

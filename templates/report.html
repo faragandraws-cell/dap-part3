@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{{ ctx.title }}</title>
+<style>
+body{font:14px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1c2733;max-width:1100px;margin:30px auto;padding:0 20px}
+h1{font-size:26px} h2{color:#3b5bdb;margin-top:32px;border-bottom:1px solid #d5dbe2;padding-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:12px;margin:8px 0} th,td{border:1px solid #d5dbe2;padding:4px 8px;text-align:left} th{background:#eef1f4}
+td.n{text-align:right} img{max-width:100%;margin:10px 0} .muted{color:#5f6b7a} .grid{display:flex;gap:24px;flex-wrap:wrap} .grid div{min-width:130px}
+.sev-high{color:#e03131;font-weight:600}.sev-medium{color:#f08c00;font-weight:600}
+</style></head><body>
+<h1>{{ ctx.title }}</h1><p class="muted">Generated {{ ctx.generated }} · original size {{ '{:,}'.format(ctx.original_shape[0]) }} × {{ ctx.original_shape[1] }}</p>
+<h2>1. Dataset overview</h2>
+<div class="grid">{% set o = ctx.overview %}<div><b>{{ '{:,}'.format(o.rows) }}</b><br>rows</div><div><b>{{ o.columns }}</b><br>columns</div><div><b>{{ o.numeric }}</b><br>numeric</div><div><b>{{ o.categorical }}</b><br>categorical</div><div><b>{{ o.missing_pct }}%</b><br>missing</div><div><b>{{ o.duplicate_rows }}</b><br>duplicates</div></div>
+<h2>2. Data quality: {{ ctx.quality.score }}/100 ({{ ctx.quality.grade }})</h2>
+<table><tr>{% for k, v in ctx.quality.dimensions.items() %}<th>{{ k }}</th>{% endfor %}</tr><tr>{% for k, v in ctx.quality.dimensions.items() %}<td>{{ v }}</td>{% endfor %}</tr></table>
+{% if ctx.insights %}<h3>Key insights</h3><ul>{% for n in ctx.insights %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+<table><tr><th>Severity</th><th>Column</th><th>Issue</th><th>Detail</th><th>Suggested action</th></tr>
+{% for i in ctx.quality.issues %}<tr><td class="sev-{{ i.severity }}">{{ i.severity }}</td><td>{{ i.column or '(all rows)' }}</td><td>{{ i.title }}</td><td>{{ i.detail }}</td><td>{{ i.action }}</td></tr>{% endfor %}</table>
+<h2>3. Cleaning steps</h2>
+{% if ctx.operations %}<table><tr><th>Step</th><th>Result</th><th>Rows</th><th>Columns</th></tr>{% for o in ctx.operations %}<tr><td>{{ o.label }}</td><td>{{ o.summary }}</td><td>{{ o.rows_before }} → {{ o.rows_after }}</td><td>{{ o.cols_before }} → {{ o.cols_after }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No cleaning operations were applied.</p>{% endif %}
+<h2>4. Descriptive statistics</h2>
+{% macro render(t) %}{% if t.rows %}<table><tr>{% for c in t.columns %}<th>{{ c }}</th>{% endfor %}</tr>{% for r in t.rows %}<tr>{% for cell in r %}<td class="{{ 'n' if t.numeric[loop.index0] else '' }}">{{ cell }}</td>{% endfor %}</tr>{% endfor %}</table>{% endif %}{% endmacro %}
+{{ render(tbl(ctx.numeric_summary)) }}{{ render(tbl(ctx.categorical_summary)) }}
+<h2>5. Visual overview</h2>
+{% for key, b64 in ctx.images_b64.items() %}<img alt="{{ key }}" src="data:image/png;base64,{{ b64 }}">{% endfor %}
+{% if ctx.top_correlations is defined and not ctx.top_correlations.empty %}<h3>Strongest correlations</h3>{{ render(tbl(ctx.top_correlations)) }}{% endif %}
+{% if ctx.preprocessing %}<h2>6. Preprocessing</h2><ul>{% for s in ctx.preprocessing.steps %}<li><b>{{ s.step }}</b>: {{ s.detail }}</li>{% endfor %}</ul>{% for w in ctx.preprocessing.warnings %}<p>⚠ {{ w }}</p>{% endfor %}{% endif %}
+</body></html>

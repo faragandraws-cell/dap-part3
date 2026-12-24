@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, filter_builder %}
+{% block title %}Visualization{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Visualization</h1><p>Pick a chart type and columns. Charts are interactive: hover, zoom, pan, toggle legend items.</p></div>
+<div class="viz">
+  <section class="panel">
+    <div class="stack">
+      <div class="field"><label>Data stage</label>
+        <select id="source">{% for s in sources %}<option value="{{ s }}" {% if s == source %}selected{% endif %}>{{ {'working':'Current (cleaned so far)','original':'Original upload','processed':'Preprocessed'}[s] }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Chart type</label>
+        <select id="chart-type">{% for key, spec in catalog.items() %}<option value="{{ key }}">{{ spec.label }}</option>{% endfor %}</select></div>
+      <div id="fields" class="stack"></div>
+      <details><summary><b>Filter rows</b> <span class="muted">(optional)</span></summary>{{ filter_builder('viz-filters') }}</details>
+      <div class="field"><label>Custom title (optional)</label><input type="text" id="title" style="width:100%"></div>
+      <button type="button" id="render">Draw chart</button>
+    </div>
+  </section>
+  <div>
+    <section class="panel">
+      <div class="chart-area" id="chart"><div class="empty">Choose columns and press <b>Draw chart</b>.</div></div>
+      <div id="notes" class="hint"></div>
+      <div class="chart-actions">
+        <button type="button" class="secondary" id="save" disabled>Save to gallery</button>
+        <button type="button" class="secondary" id="dl-png" disabled>Download PNG</button>
+        <button type="button" class="secondary" id="dl-svg" disabled>Download SVG</button>
+      </div>
+    </section>
+    <section class="panel"><header><h2>Saved charts</h2><a href="{{ url_for('export.index') }}">Export all</a></header>
+      <div class="gallery" id="gallery"></div><p class="hint" id="gallery-empty">Charts you save appear here and can be downloaded as interactive HTML from Export.</p></section>
+  </div>
+</div>
+<script id="catalog-json" type="application/json">{{ catalog|tojson }}</script>
+<script id="chart-cols-json" type="application/json">{{ chart_cols|tojson }}</script>
+<script id="columns-json" type="application/json">{{ columns_json|tojson }}</script>
+<script id="operators-json" type="application/json">{{ operators|tojson }}</script>
+<script id="aggs-json" type="application/json">{{ {'aggs': aggs, 'methods': methods}|tojson }}</script>
+<script id="saved-json" type="application/json">{{ saved|tojson }}</script>
+{% endblock %}
+{% block head_scripts %}<script src="{{ url_for('static', filename='vendor/plotly.min.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/visualization.js') }}"></script>{% endblock %}

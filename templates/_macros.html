@@ -1,0 +1,61 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro badge(semantic, label) %}<span class="badge {{ semantic }}">{{ label }}</span>{% endmacro %}
+
+{% macro table(t, id='') %}
+{% if t and t.columns %}
+<div class="table-wrap"><table {% if id %}id="{{ id }}"{% endif %}>
+  <thead><tr>{% for c in t.columns %}<th class="{{ 'n' if t.numeric[loop.index0] else '' }}">{{ c }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in t.rows %}<tr>{% for cell in row %}<td class="{{ 'n' if t.numeric[loop.index0] else '' }}" title="{{ cell }}">{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+{% if t.truncated %}<p class="hint">Showing the first {{ t.rows|length }} of {{ '{:,}'.format(t.total) }} rows.</p>{% endif %}
+{% else %}<div class="empty">No data to show.</div>{% endif %}
+{% endmacro %}
+
+{# Checkbox list with quick-select buttons. Groups come from the detected column types. #}
+{% macro picker(name, profiles, selected=[], height='') %}
+<div class="picker" data-picker>
+  <div class="picker-tools">
+    <button type="button" class="quiet" data-pick="all">All</button>
+    <button type="button" class="quiet" data-pick="none">None</button>
+    <button type="button" class="quiet" data-pick="numeric">Numeric</button>
+    <button type="button" class="quiet" data-pick="categorical">Categorical</button>
+    <input type="text" placeholder="Search columns" data-search aria-label="Search columns">
+  </div>
+  <div class="picker-list" {% if height %}style="max-height: {{ height }}"{% endif %}>
+    {% for p in profiles %}
+    {% set grp = 'numeric' if p.semantic in ['numeric','numeric_text'] else ('categorical' if p.semantic in ['categorical','boolean','multi_label'] else 'other') %}
+    <label data-group="{{ grp }}" data-name="{{ p.name|lower }}"><input type="checkbox" name="{{ name }}" value="{{ p.name }}" {% if p.name in selected %}checked{% endif %}><span title="{{ p.name }}">{{ p.name }}</span></label>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro select_col(name, names, blank=None, selected=None, id=None) %}
+<select name="{{ name }}" {% if id %}id="{{ id }}"{% endif %}>
+  {% if blank is not none %}<option value="">{{ blank }}</option>{% endif %}
+  {% for c in names %}<option value="{{ c }}" {% if c == selected %}selected{% endif %}>{{ c }}</option>{% endfor %}
+</select>
+{% endmacro %}
+
+{# Result blocks returned by the EDA endpoints #}
+{% macro blocks(items) %}
+{% for b in items %}
+  {% if b.type == 'text' %}<p class="muted">{{ b.text }}</p>
+  {% elif b.type == 'callout' %}<div class="callout">{{ b.text }}</div>
+  {% elif b.type == 'stats' %}
+    <div class="table-wrap"><table><tbody>{% for k, v in b.rows %}<tr><th style="width:40%">{{ k }}</th><td class="n">{{ v }}</td></tr>{% endfor %}</tbody></table></div>
+  {% elif b.type == 'table' %}<h3>{{ b.title }}</h3>{{ table(b.table) }}
+  {% endif %}
+{% endfor %}
+{% endmacro %}
+
+{# Filter builder: markup only, behaviour lives in common.js #}
+{% macro filter_builder(id) %}
+<div class="filter-builder" id="{{ id }}">
+  <div class="field"><label for="{{ id }}-match">Match filters</label>
+    <select id="{{ id }}-match" data-filter-match><option value="all">All conditions</option><option value="any">Any condition</option></select></div>
+  <div class="filter-rows"></div>
+  <button type="button" class="quiet" data-add-filter>+ Add filter</button>
+</div>
+{% endmacro %}

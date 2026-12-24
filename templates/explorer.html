@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, table, badge, filter_builder %}
+{% block title %}Data Explorer{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Data Explorer</h1><p>Understand the structure of the data: dimensions, column types, summaries and the raw rows.</p></div>
+
+<section class="panel">
+  <form method="get" class="row">
+    <div class="field"><label>Data stage</label>
+      <select name="source" onchange="this.form.submit()">
+        {% for s in sources %}<option value="{{ s }}" {% if s == source %}selected{% endif %}>{{ {'working':'Current (cleaned so far)','original':'Original upload','processed':'Preprocessed'}[s] }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label>Head / tail rows</label><input type="number" name="n" value="{{ n }}" min="1" max="100"></div>
+    <button type="submit" class="secondary">Update</button>
+  </form>
+</section>
+
+<div class="kpis">
+  <div><b>{{ '{:,}'.format(overview.rows) }}</b><span>rows</span></div>
+  <div><b>{{ overview.columns }}</b><span>columns</span></div>
+  <div><b>{{ overview.numeric }}</b><span>numeric columns</span></div>
+  <div><b>{{ overview.categorical }}</b><span>categorical columns</span></div>
+  <div><b>{{ overview.datetime }}</b><span>date columns</span></div>
+  <div><b>{{ overview.other }}</b><span>other</span></div>
+</div>
+
+<section class="panel">
+  <header><h2>Columns and detected types</h2></header>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Column</th><th>Stored as</th><th>Detected type</th><th>Detection basis</th><th class="n">Non-null</th><th class="n">Missing %</th><th class="n">Unique</th><th>Sample values</th></tr></thead>
+    <tbody>{% for p in profiles %}<tr>
+      <td class="muted">{{ loop.index }}</td><td><b>{{ p.name }}</b></td><td class="mono">{{ p.dtype }}</td><td>{{ badge(p.semantic, p.label) }}</td>
+      <td class="muted">{{ p.detection_basis }}</td><td class="n">{{ '{:,}'.format(p.non_null) }}</td><td class="n">{{ p.missing_pct }}</td><td class="n">{{ '{:,}'.format(p.unique) }}</td>
+      <td class="muted">{{ p.samples|join(' · ') }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+
+<div class="grid two">
+  <section class="panel"><header><h2>Numeric columns ({{ (groups.numeric + groups.numeric_text)|length }})</h2></header>
+    <p>{% for c in groups.numeric + groups.numeric_text %}<span class="badge numeric" style="margin:2px">{{ c }}</span>{% else %}<span class="muted">None detected.</span>{% endfor %}</p></section>
+  <section class="panel"><header><h2>Categorical columns ({{ groups.categorical_like|length + groups.multi_label|length }})</h2></header>
+    <p>{% for c in groups.categorical_like + groups.multi_label %}<span class="badge categorical" style="margin:2px">{{ c }}</span>{% else %}<span class="muted">None detected.</span>{% endfor %}</p></section>
+</div>
+
+<section class="panel"><header><h2>Descriptive statistics – numeric</h2></header>{{ table(numeric_stats) }}</section>
+<section class="panel"><header><h2>Descriptive statistics – categorical</h2></header>{{ table(categorical_stats) }}</section>
+
+<div class="grid">
+  <section class="panel"><header><h2>First {{ n }} rows</h2></header>{{ table(head) }}</section>
+  <section class="panel"><header><h2>Last {{ n }} rows</h2></header>{{ table(tail) }}</section>
+</div>
+
+<section class="panel" id="browser">
+  <header><h2>Browse and filter rows</h2><span class="muted" id="row-count"></span></header>
+  {{ filter_builder('explorer-filters') }}
+  <div class="row" style="margin-top:8px"><button type="button" id="apply-filters">Apply filters</button><button type="button" class="secondary" id="clear-filters">Clear</button></div>
+  <div id="rows-table" style="margin-top:12px"></div>
+  <div class="pager"><button type="button" class="secondary" id="prev">‹ Previous</button><span id="page-info" class="muted"></span><button type="button" class="secondary" id="next">Next ›</button></div>
+</section>
+<script id="columns-json" type="application/json">{{ columns_json|tojson }}</script>
+<script id="operators-json" type="application/json">{{ operators|tojson }}</script>
+<script id="page-config" type="application/json">{{ {'source': source}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/explorer.js') }}"></script>{% endblock %}

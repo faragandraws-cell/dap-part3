@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf %}
+{% block title %}Upload a dataset{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Analyse any dataset</h1>
+<p>Upload a CSV or Excel file. Column types, problems and charts are detected from the data itself, so nothing here depends on a particular dataset.</p></div>
+<form method="post" action="{{ url_for('main.upload') }}" enctype="multipart/form-data" class="drop" id="drop">
+  {{ csrf() }}
+  <p><b>Drag a file here</b> or choose one</p>
+  <input type="file" name="file" id="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls">
+  <label for="file" class="btn secondary" style="display:inline-block;width:auto">Choose file</label>
+  <div class="file-name" id="file-name"></div>
+  <button type="submit" id="upload-btn" disabled>Load dataset</button>
+  <p class="hint">CSV, TSV, XLSX or XLS · up to {{ limit }} MB · Excel files with several sheets let you pick the sheet next.</p>
+</form>
+{% if samples %}
+<section class="panel" style="margin-top:18px">
+  <header><h2>Or try a bundled dataset</h2></header>
+  <div class="row">
+    {% for s in samples %}
+    <form method="post" action="{{ url_for('main.sample', name=s) }}">{{ csrf() }}<button class="secondary" type="submit">{{ s }}</button></form>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/upload.js') }}"></script>{% endblock %}

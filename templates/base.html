@@ -1,0 +1,45 @@
+{% from '_macros.html' import csrf %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Data Analysis Platform{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <aside class="rail">
+    <div class="brand">Data Analysis Platform<small>Works with any CSV or Excel file</small></div>
+    {% if ws %}
+    <div class="dataset-card">
+      <b title="{{ ws.filename }}">{{ ws.filename }}</b>
+      {% if ws.sheet %}<span class="mono">sheet: {{ ws.sheet }}</span><br>{% endif %}
+      <span class="mono">{{ '{:,}'.format(ws.working.shape[0]) }} rows × {{ ws.working.shape[1] }} cols</span>
+      <form method="post" action="{{ url_for('main.reset') }}">{{ csrf() }}<button class="on-rail" type="submit">Use another dataset</button></form>
+    </div>
+    <nav aria-label="Sections">
+      {% for endpoint, label, hint in nav %}
+      <a href="{{ url_for(endpoint) }}" class="{{ 'active' if request.endpoint == endpoint else '' }}">
+        <span>{{ label }}<small>{{ hint }}</small></span>
+        {% if endpoint == 'cleaning.index' and ws.operations %}<span class="count">{{ ws.operations|length }}</span>{% endif %}
+        {% if endpoint == 'visualization.index' and ws.charts %}<span class="count">{{ ws.charts|length }}</span>{% endif %}
+        {% if endpoint == 'preprocessing.index' and ws.processed is not none %}<span class="count">done</span>{% endif %}
+      </a>
+      {% endfor %}
+    </nav>
+    {% else %}
+    <nav><a class="active" href="{{ url_for('main.upload') }}"><span>Upload<small>Start with your data</small></span></a></nav>
+    {% endif %}
+  </aside>
+  <main id="top">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}<div class="flashes" role="status">{% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  {% block head_scripts %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

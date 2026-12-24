@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, table, picker, select_col %}
+{% block title %}Exploratory Data Analysis{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Exploratory Data Analysis</h1><p>Statistics, frequency tables, group-by, correlations and the relationship between any two columns.</p></div>
+<form method="get" class="row" style="margin-bottom:14px"><div class="field"><label>Data stage</label>
+  <select name="source" onchange="this.form.submit()">{% for s in sources %}<option value="{{ s }}" {% if s == source %}selected{% endif %}>{{ {'working':'Current (cleaned so far)','original':'Original upload','processed':'Preprocessed'}[s] }}</option>{% endfor %}</select></div></form>
+
+<div class="tabs" role="tablist">
+  <button class="active" data-tab="summary">Summary statistics</button>
+  <button data-tab="frequency">Frequency</button>
+  <button data-tab="groupby">Group-by</button>
+  <button data-tab="correlation">Correlation</button>
+  <button data-tab="relationship">Relationship</button>
+</div>
+
+<div class="tab-pane" id="tab-summary">
+  <section class="panel"><header><h2>Numeric columns</h2></header>
+    {% if numeric_stats.rows %}{{ table(numeric_stats) }}{% else %}<div class="empty">No numeric columns. Convert numeric-looking text in Data Cleaning.</div>{% endif %}</section>
+  <section class="panel"><header><h2>Categorical columns</h2></header>
+    {% if categorical_stats.rows %}{{ table(categorical_stats) }}{% else %}<div class="empty">No categorical columns.</div>{% endif %}</section>
+</div>
+
+<div class="tab-pane" id="tab-frequency" hidden>
+  <section class="panel"><header><h2>Frequency distribution</h2></header>
+    <form class="row" data-api="frequency" data-target="freq-out">
+      <div class="field"><label>Column</label>{{ select_col('column', all_columns) }}</div>
+      <div class="field"><label>Top N values</label><input type="number" name="top_n" value="20" min="1" max="200"></div>
+      <div class="field"><label>Bins (numeric)</label><input type="number" name="bins" value="10" min="2" max="100"></div>
+      <label class="inline"><input type="checkbox" name="split"> Split multi-value cells (;)</label>
+      <button type="submit">Run</button>
+    </form><div id="freq-out" class="result"></div></section>
+</div>
+
+<div class="tab-pane" id="tab-groupby" hidden>
+  <section class="panel"><header><h2>Group-by and aggregation</h2></header>
+    <form class="stack" data-api="groupby" data-target="group-out">
+      <div class="grid two">
+        <div><label>Group by</label>{% set gp = [] %}<div class="picker" data-picker><div class="picker-list">{% for c in groups.categorical_like + groups.boolean %}<label><input type="checkbox" name="group_cols" value="{{ c }}"><span>{{ c }}</span></label>{% endfor %}</div></div></div>
+        <div><label>Aggregate columns <span class="muted">(blank = count rows)</span></label><div class="picker" data-picker><div class="picker-list">{% for c in numeric %}<label><input type="checkbox" name="value_cols" value="{{ c }}"><span>{{ c }}</span></label>{% endfor %}</div></div></div>
+      </div>
+      <div><label>Functions</label>{% for f in funcs %}<label class="inline" style="margin-right:12px"><input type="checkbox" name="funcs" value="{{ f }}" {% if f in ['count','mean'] %}checked{% endif %}> {{ f }}</label>{% endfor %}</div>
+      <button type="submit">Run</button>
+    </form><div id="group-out" class="result"></div></section>
+</div>
+
+<div class="tab-pane" id="tab-correlation" hidden>
+  <section class="panel"><header><h2>Correlation analysis</h2></header>
+    {% if numeric|length >= 2 %}
+    <form class="stack" data-api="correlation" data-target="corr-out" data-plot="corr-plot">
+      <div class="field"><label>Method</label><select name="method">{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select></div>
+      <label>Columns</label><div class="picker" data-picker><div class="picker-tools"><button type="button" class="quiet" data-pick="all">All</button><button type="button" class="quiet" data-pick="none">None</button></div>
+        <div class="picker-list">{% for c in numeric %}<label><input type="checkbox" name="columns" value="{{ c }}" checked><span>{{ c }}</span></label>{% endfor %}</div></div>
+      <button type="submit">Compute</button>
+    </form><div id="corr-plot"></div><div id="corr-out" class="result"></div>
+    {% else %}<div class="empty">Correlation needs at least two numeric columns.</div>{% endif %}</section>
+</div>
+
+<div class="tab-pane" id="tab-relationship" hidden>
+  <section class="panel"><header><h2>Relationship between two columns</h2></header>
+    <p class="muted">The right test is chosen from the column types: Pearson/Spearman (number × number), ANOVA/Kruskal (number × category), chi-square/Cramér's V (category × category).</p>
+    <form class="row" data-api="relationship" data-target="rel-out" data-plot="rel-plot">
+      <div class="field"><label>First column</label>{{ select_col('col_a', rel_columns) }}</div>
+      <div class="field"><label>Second column</label>{{ select_col('col_b', rel_columns, selected=rel_columns[1] if rel_columns|length > 1 else None) }}</div>
+      <button type="submit">Analyse</button>
+    </form><div id="rel-out" class="result"></div><div id="rel-plot"></div></section>
+</div>
+<script id="page-config" type="application/json">{{ {'source': source}|tojson }}</script>
+{% endblock %}
+{% block head_scripts %}<script src="{{ url_for('static', filename='vendor/plotly.min.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/eda.js') }}"></script>{% endblock %}

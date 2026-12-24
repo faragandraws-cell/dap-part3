@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, table, badge %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Dashboard</h1><p>What is in <b>{{ ws.filename }}</b> and how clean it is right now.</p></div>
+
+<div class="kpis">
+  <div><b>{{ '{:,}'.format(overview.rows) }}</b><span>rows{% if original_shape[0] != overview.rows %} (was {{ '{:,}'.format(original_shape[0]) }}){% endif %}</span></div>
+  <div><b>{{ overview.columns }}</b><span>columns{% if original_shape[1] != overview.columns %} (was {{ original_shape[1] }}){% endif %}</span></div>
+  <div><b>{{ overview.numeric }}</b><span>numeric</span></div>
+  <div><b>{{ overview.categorical }}</b><span>categorical</span></div>
+  <div><b>{{ overview.missing_pct }}%</b><span>cells missing</span></div>
+  <div><b>{{ '{:,}'.format(overview.duplicate_rows) }}</b><span>duplicate rows</span></div>
+  <div><b>{{ overview.memory }}</b><span>memory</span></div>
+</div>
+
+<div class="grid two">
+  <section class="panel">
+    <header><h2>Data quality</h2><span class="muted">{{ quality.grade }}</span></header>
+    <div class="row" style="align-items:center;gap:26px">
+      <div><div class="score">{{ quality.score }}<small class="muted" style="font-size:16px">/100</small></div></div>
+      <div class="bars" style="flex:1;min-width:220px">
+        {% for name, value in quality.dimensions.items() %}
+        <div class="bar"><span>{{ name }}</span><div class="track"><div class="fill" style="width: {{ value }}%"></div></div><span class="num">{{ value }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+    <p><a class="btn secondary" href="{{ url_for('export.quality_report') }}">Download quality PDF</a></p>
+    <p class="hint">Score = completeness 35% · validity 25% · uniqueness 20% · consistency 20%.</p>
+    <form method="post" action="{{ url_for('cleaning.apply', op='recommended_cleaning') }}">{{ csrf() }}
+      <button type="submit">Apply recommended cleaning</button>
+      <a class="btn secondary" href="{{ url_for('cleaning.index') }}">Open Data Cleaning</a>
+    </form>
+  </section>
+  <section class="panel">
+    <header><h2>Key insights</h2></header>
+    {% if insights %}<ul class="clean">{% for note in insights %}<li>{{ note }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">No notable patterns found yet.</p>{% endif %}
+  </section>
+</div>
+
+<div class="grid two">
+  <section class="panel">{% if figures.missing %}<div id="fig-missing"></div>{% else %}<h2>Missing values</h2><div class="empty">No missing values 🎉</div>{% endif %}</section>
+  <section class="panel"><div id="fig-types"></div></section>
+</div>
+
+<section class="panel">
+  <header><h2>Issues found ({{ quality.issues|length }})</h2><span class="muted">{{ quality.counts.high }} high · {{ quality.counts.medium }} medium · {{ quality.counts.low }} low</span></header>
+  {% if quality.issues %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Severity</th><th>Column</th><th>Issue</th><th>Detail</th><th>Suggested action</th></tr></thead>
+    <tbody>{% for i in quality.issues[:15] %}
+      <tr><td><span class="sev {{ i.severity }}">{{ i.severity }}</span></td><td>{{ i.column or '(whole dataset)' }}</td><td>{{ i.title }}</td><td style="white-space:normal;max-width:380px">{{ i.detail }}</td><td style="white-space:normal">{{ i.action }}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% if quality.issues|length > 15 %}<p class="hint">Top 15 of {{ quality.issues|length }}. The full list is in the exported report.</p>{% endif %}
+  {% else %}<div class="empty">No issues detected.</div>{% endif %}
+</section>
+
+<section class="panel"><header><h2>Preview</h2><a href="{{ url_for('explorer.index') }}">Open Data Explorer</a></header>{{ table(preview) }}</section>
+
+{% if ws.operations %}
+<section class="panel"><header><h2>Cleaning history</h2></header>
+<ul class="log">{% for op in ws.operations %}<li><time>{{ op.time }}</time><b>{{ op.label }}</b> – {{ op.summary }}</li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}
+{% block head_scripts %}<script src="{{ url_for('static', filename='vendor/plotly.min.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script id="figs" type="application/json">{{ figures|tojson }}</script>
+<script>
+  const figs = JSON.parse(document.getElementById('figs').textContent);
+  if (figs.missing) DAP.plot('fig-missing', figs.missing);
+  DAP.plot('fig-types', figs.types);
+</script>
+{% endblock %}
